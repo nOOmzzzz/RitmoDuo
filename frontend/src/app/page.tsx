@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { HomeHeader } from "@/components/home/homeHeader";
 import { HomePitch } from "@/components/home/homePitch";
 import { SessionAuthCard } from "@/components/home/sessionAuthCard";
+import { saveSessionToken } from "@/services/wellnessApi";
 import { DuoSession, StoredSession } from "@/types/wellnessTypes";
 
 export default function HomePage() {
@@ -25,7 +26,8 @@ export default function HomePage() {
   function handleSessionReady(
     session: DuoSession,
     memberId: number,
-    memberName: string
+    memberName: string,
+    accessToken: string
   ) {
     const payload: StoredSession = {
       code: session.code,
@@ -35,6 +37,7 @@ export default function HomePage() {
     };
     localStorage.setItem("ritmoduo_last_session", JSON.stringify(payload));
     localStorage.setItem(`ritmoduo_member_${session.code}`, String(memberId));
+    saveSessionToken(session.code, accessToken);
     router.push(`/sesion/${session.code}`);
   }
 

@@ -4,10 +4,15 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import require_session_auth
 from app.schemas.routineSchemas import PartnerAlertOut, RoutineCreate, RoutineOut
 from app.services import routineService
 
-router = APIRouter(prefix="/api/v1/sessions/{code}", tags=["routines"])
+router = APIRouter(
+    prefix="/api/v1/sessions/{code}",
+    tags=["routines"],
+    dependencies=[Depends(require_session_auth)],
+)
 
 
 @router.get("/routines", response_model=list[RoutineOut])

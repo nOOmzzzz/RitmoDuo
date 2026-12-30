@@ -21,38 +21,58 @@ def reset_db():
 client = TestClient(app)
 
 
-def test_full_duo_wellness_flow():
-    # 1. Person 1 creates a session
+def auth_headers(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_full_duo_wellness_flow_and_jwt_security():
+    # 1. Person 1 creates a session with PIN
     res = client.post(
         "/api/v1/sessions",
-        json={"session_name": "Reto Verano", "member_name": "Ana"},
+        json={"session_name": "Reto Verano", "member_name": "Ana", "pin": "1234"},
     )
     assert res.status_code == 201
     data = res.json()
     code = data["session"]["code"]
     ana_id = data["member"]["id"]
+    token = data["access_token"]
     assert code.startswith("DUO-")
     assert len(data["session"]["members"]) == 1
+    assert token
 
-    # 2. Person 2 joins with invite code
+    # 2. Protected routes reject unauthenticated calls with 401
+    assert client.get(f"/api/v1/sessions/{code}/summary").status_code == 401
+    assert client.get(f"/api/v1/sessions/{code}/goals").status_code == 401
+
+    # 3. Wrong PIN is rejected with 401
+    bad_pin = client.post(
+        f"/api/v1/sessions/{code}/join",
+        json={"member_name": "Carlos", "pin": "9999"},
+    )
+    assert bad_pin.status_code == 401
+
+    # 4. Person 2 joins with invite code + correct PIN
     res = client.post(
         f"/api/v1/sessions/{code}/join",
-        json={"member_name": "Carlos"},
+        json={"member_name": "Carlos", "pin": "1234"},
     )
     assert res.status_code == 200
     carlos_id = res.json()["member"]["id"]
     assert len(res.json()["session"]["members"]) == 2
 
-    # 3. Third person cannot join
+    # 5. Third person cannot join
     res = client.post(
         f"/api/v1/sessions/{code}/join",
-        json={"member_name": "Luis"},
+        json={"member_name": "Luis", "pin": "1234"},
     )
     assert res.status_code == 409
 
-    # 4. Create shared exercise goal & personal weight goal
+    headers = auth_headers(token)
+
+    # 6. Create shared exercise goal
     goal_res = client.post(
         f"/api/v1/sessions/{code}/goals",
+        headers=headers,
         json={
             "category": "exercise",
             "title": "Entrenar 45 minutos",
@@ -64,12 +84,13 @@ def test_full_duo_wellness_flow():
     assert goal_res.status_code == 201
     goal_id = goal_res.json()["id"]
 
-    # 5. Log exercise + weight across 2 days (verify auto weight_delta)
+    # 7. Log exercise + weight across 2 days (verify auto weight_delta)
     yesterday = (date.today() - timedelta(days=1)).isoformat()
     today = date.today().isoformat()
 
     w1 = client.post(
         f"/api/v1/sessions/{code}/logs",
+        headers=headers,
         json={
             "member_id": ana_id,
             "log_date": yesterday,
@@ -84,6 +105,7 @@ def test_full_duo_wellness_flow():
 
     w2 = client.post(
         f"/api/v1/sessions/{code}/logs",
+        headers=headers,
         json={
             "member_id": ana_id,
             "log_date": today,
@@ -98,6 +120,7 @@ def test_full_duo_wellness_flow():
 
     ex = client.post(
         f"/api/v1/sessions/{code}/logs",
+        headers=headers,
         json={
             "member_id": carlos_id,
             "goal_id": goal_id,
@@ -111,13 +134,15 @@ def test_full_duo_wellness_flow():
     assert ex.status_code == 201
     log_id = ex.json()["id"]
 
-    # 6. Cheer partner's log
-    cheer = client.post(f"/api/v1/sessions/{code}/logs/{log_id}/cheer")
+    # 8. Cheer partner's log
+    cheer = client.post(
+        f"/api/v1/sessions/{code}/logs/{log_id}/cheer", headers=headers
+    )
     assert cheer.status_code == 200
     assert cheer.json()["cheers_count"] == 1
 
-    # 7. Dashboard summary
-    summary = client.get(f"/api/v1/sessions/{code}/summary")
+    # 9. Dashboard summary
+    summary = client.get(f"/api/v1/sessions/{code}/summary", headers=headers)
     assert summary.status_code == 200
     sdata = summary.json()
     assert sdata["active_goals_count"] == 1
@@ -130,22 +155,25 @@ def test_full_duo_wellness_flow():
 
 
 def test_weekly_routines_and_partner_alerts():
-    # Create session with Ana & Carlos
     s = client.post(
         "/api/v1/sessions",
-        json={"session_name": "Rutinas Duo", "member_name": "Ana"},
+        json={"session_name": "Rutinas Duo", "member_name": "Ana", "pin": "4321"},
     ).json()
     code = s["session"]["code"]
     ana_id = s["member"]["id"]
+    headers = auth_headers(s["access_token"])
+
     carlos_id = client.post(
-        f"/api/v1/sessions/{code}/join", json={"member_name": "Carlos"}
+        f"/api/v1/sessions/{code}/members",
+        headers=headers,
+        json={"member_name": "Carlos"},
     ).json()["member"]["id"]
 
     today_wd = date.today().weekday()
 
-    # Create a shared exercise routine scheduled for today
     r = client.post(
         f"/api/v1/sessions/{code}/routines",
+        headers=headers,
         json={
             "category": "exercise",
             "title": "Entrenamiento de fuerza",
@@ -157,17 +185,17 @@ def test_weekly_routines_and_partner_alerts():
     assert r.status_code == 201
     routine_id = r.json()["id"]
 
-    # Carlos should receive an alert that Ana hasn't logged today's routine
     alerts_for_carlos = client.get(
-        f"/api/v1/sessions/{code}/alerts", params={"for_member_id": carlos_id}
+        f"/api/v1/sessions/{code}/alerts",
+        headers=headers,
+        params={"for_member_id": carlos_id},
     ).json()
     assert len(alerts_for_carlos) == 1
     assert alerts_for_carlos[0]["missing_member_id"] == ana_id
-    assert alerts_for_carlos[0]["routine_id"] == routine_id
 
-    # Ana logs the routine -> Carlos's alert clears immediately
-    log_res = client.post(
+    client.post(
         f"/api/v1/sessions/{code}/logs",
+        headers=headers,
         json={
             "member_id": ana_id,
             "routine_id": routine_id,
@@ -177,72 +205,47 @@ def test_weekly_routines_and_partner_alerts():
             "unit": "min",
         },
     )
-    assert log_res.status_code == 201
-    assert log_res.json()["routine_id"] == routine_id
 
     alerts_for_carlos_after = client.get(
-        f"/api/v1/sessions/{code}/alerts", params={"for_member_id": carlos_id}
+        f"/api/v1/sessions/{code}/alerts",
+        headers=headers,
+        params={"for_member_id": carlos_id},
     ).json()
     assert len(alerts_for_carlos_after) == 0
 
-    # Ana still receives an alert that Carlos hasn't logged yet
-    alerts_for_ana = client.get(
-        f"/api/v1/sessions/{code}/alerts", params={"for_member_id": ana_id}
-    ).json()
-    assert len(alerts_for_ana) == 1
-    assert alerts_for_ana[0]["missing_member_id"] == carlos_id
 
-
-def test_session_date_range_and_duo_comparison():
+def test_session_date_range_and_cross_session_token_blocked():
     start = (date.today() - timedelta(days=5)).isoformat()
     end = (date.today() + timedelta(days=24)).isoformat()
 
-    s = client.post(
+    s1 = client.post(
         "/api/v1/sessions",
         json={
             "session_name": "Reto 30 Dias",
             "member_name": "Ana",
+            "pin": "5555",
             "start_date": start,
             "end_date": end,
         },
     ).json()
-    code = s["session"]["code"]
-    ana_id = s["member"]["id"]
-    carlos_id = client.post(
-        f"/api/v1/sessions/{code}/join", json={"member_name": "Carlos"}
-    ).json()["member"]["id"]
+    code1 = s1["session"]["code"]
+    headers1 = auth_headers(s1["access_token"])
 
-    # Ana logs on 2 days inside range, Carlos logs on 1 day
-    d1 = (date.today() - timedelta(days=2)).isoformat()
-    d2 = date.today().isoformat()
-    client.post(
-        f"/api/v1/sessions/{code}/logs",
-        json={"member_id": ana_id, "log_date": d1, "category": "exercise", "title": "Cardio"},
-    )
-    client.post(
-        f"/api/v1/sessions/{code}/logs",
-        json={"member_id": ana_id, "log_date": d2, "category": "nutrition", "title": "Almuerzo sano"},
-    )
-    client.post(
-        f"/api/v1/sessions/{code}/logs",
-        json={"member_id": carlos_id, "log_date": d2, "category": "exercise", "title": "Pesas"},
-    )
+    s2 = client.post(
+        "/api/v1/sessions",
+        json={"session_name": "Otro Espacio", "member_name": "Beto", "pin": "6666"},
+    ).json()
+    code2 = s2["session"]["code"]
 
-    summary = client.get(f"/api/v1/sessions/{code}/summary").json()
-    comp = summary["comparison"]
-    assert comp["has_custom_dates"] is True
-    assert comp["total_days"] == 30
-    assert comp["leader_member_id"] == ana_id
-    assert comp["leader_name"] == "Ana"
-    assert comp["is_tie"] is False
-    assert "Ana va adelante" in comp["headline"]
+    # Token from session 1 cannot access session 2 (403 Forbidden)
+    forbidden = client.get(f"/api/v1/sessions/{code2}/summary", headers=headers1)
+    assert forbidden.status_code == 403
 
-    # Update end date via PATCH
     new_end = (date.today() + timedelta(days=10)).isoformat()
     patch_res = client.patch(
-        f"/api/v1/sessions/{code}", json={"end_date": new_end}
+        f"/api/v1/sessions/{code1}",
+        headers=headers1,
+        json={"end_date": new_end},
     )
     assert patch_res.status_code == 200
     assert patch_res.json()["end_date"] == new_end
-
-

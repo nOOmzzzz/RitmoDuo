@@ -30,7 +30,7 @@ export function MemberOverviewGrid({
     setJoiningPartner(true);
     onError(null);
     try {
-      const res = await wellnessApi.joinSession(code, {
+      const res = await wellnessApi.addMember(code, {
         member_name: partnerName.trim(),
       });
       setPartnerName("");

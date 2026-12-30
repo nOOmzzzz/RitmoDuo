@@ -4,8 +4,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.security import create_access_token, hash_pin, verify_pin
 from app.models.wellnessModels import DuoSession, Member
 from app.schemas.sessionSchemas import (
+    MemberAdd,
     MemberOut,
     SessionCreate,
     SessionJoin,
@@ -20,7 +22,7 @@ DEFAULT_COLORS = ["#00A884", "#F05438"]
 
 def generate_session_code(db: Session) -> str:
     for _ in range(20):
-        suffix = "".join(secrets.choice(CODE_ALPHABET) for _ in range(4))
+        suffix = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
         code = f"DUO-{suffix}"
         exists = db.scalar(select(DuoSession.id).where(DuoSession.code == code))
         if not exists:
@@ -61,6 +63,7 @@ def create_session(db: Session, payload: SessionCreate) -> SessionJoinResponse:
     session_obj = DuoSession(
         code=code,
         name=payload.session_name.strip(),
+        pin_hash=hash_pin(payload.pin),
         start_date=payload.start_date,
         end_date=payload.end_date,
     )
@@ -77,9 +80,11 @@ def create_session(db: Session, payload: SessionCreate) -> SessionJoinResponse:
     db.refresh(member)
 
     session_loaded = get_session_or_404(db, code)
+    token = create_access_token(code, member.id)
     return SessionJoinResponse(
         session=SessionOut.model_validate(session_loaded),
         member=MemberOut.model_validate(member),
+        access_token=token,
     )
 
 
@@ -106,15 +111,18 @@ def update_session(db: Session, code: str, payload: SessionUpdate) -> DuoSession
     return get_session_or_404(db, code)
 
 
-def join_session(db: Session, code: str, payload: SessionJoin) -> SessionJoinResponse:
-    session_obj = get_session_or_404(db, code)
-    requested_name = payload.member_name.strip()
+def _add_or_match_member(
+    db: Session, session_obj: DuoSession, member_name: str, avatar_color: str | None
+) -> SessionJoinResponse:
+    requested_name = member_name.strip()
 
     for existing in session_obj.members:
         if existing.name.lower() == requested_name.lower():
+            token = create_access_token(session_obj.code, existing.id)
             return SessionJoinResponse(
                 session=SessionOut.model_validate(session_obj),
                 member=MemberOut.model_validate(existing),
+                access_token=token,
             )
 
     if len(session_obj.members) >= 2:
@@ -131,14 +139,33 @@ def join_session(db: Session, code: str, payload: SessionJoin) -> SessionJoinRes
     member = Member(
         session_id=session_obj.id,
         name=requested_name,
-        avatar_color=(payload.avatar_color or fallback_color).strip(),
+        avatar_color=(avatar_color or fallback_color).strip(),
     )
     db.add(member)
     db.commit()
     db.refresh(member)
 
     session_loaded = get_session_or_404(db, session_obj.code)
+    token = create_access_token(session_obj.code, member.id)
     return SessionJoinResponse(
         session=SessionOut.model_validate(session_loaded),
         member=MemberOut.model_validate(member),
+        access_token=token,
     )
+
+
+def join_session(db: Session, code: str, payload: SessionJoin) -> SessionJoinResponse:
+    session_obj = get_session_or_404(db, code)
+    if not verify_pin(payload.pin, session_obj.pin_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="PIN incorrecto.",
+        )
+    return _add_or_match_member(db, session_obj, payload.member_name, payload.avatar_color)
+
+
+def add_member_authenticated(
+    db: Session, code: str, payload: MemberAdd
+) -> SessionJoinResponse:
+    session_obj = get_session_or_404(db, code)
+    return _add_or_match_member(db, session_obj, payload.member_name, payload.avatar_color)

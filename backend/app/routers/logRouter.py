@@ -4,11 +4,16 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import require_session_auth
 from app.schemas.goalSchemas import CategoryType
 from app.schemas.logSchemas import DailyLogCreate, DailyLogOut
 from app.services import logService
 
-router = APIRouter(prefix="/api/v1/sessions/{code}/logs", tags=["logs"])
+router = APIRouter(
+    prefix="/api/v1/sessions/{code}/logs",
+    tags=["logs"],
+    dependencies=[Depends(require_session_auth)],
+)
 
 
 @router.get("", response_model=list[DailyLogOut])

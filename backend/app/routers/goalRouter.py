@@ -2,10 +2,15 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import require_session_auth
 from app.schemas.goalSchemas import GoalCreate, GoalOut, GoalUpdate
 from app.services import goalService
 
-router = APIRouter(prefix="/api/v1/sessions/{code}/goals", tags=["goals"])
+router = APIRouter(
+    prefix="/api/v1/sessions/{code}/goals",
+    tags=["goals"],
+    dependencies=[Depends(require_session_auth)],
+)
 
 
 @router.get("", response_model=list[GoalOut])

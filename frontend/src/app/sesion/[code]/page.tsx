@@ -8,6 +8,7 @@ import { DashboardHeader } from "@/components/dashboard/dashboardHeader";
 import { GoalsSection } from "@/components/dashboard/goalsSection";
 import { MemberOverviewGrid } from "@/components/dashboard/memberOverviewGrid";
 import { PartnerAlertsBanner } from "@/components/dashboard/partnerAlertsBanner";
+import { SessionUnlockCard } from "@/components/dashboard/sessionUnlockCard";
 import { WeeklyRoutinesSection } from "@/components/dashboard/weeklyRoutinesSection";
 import { useSessionDashboard } from "@/hooks/useSessionDashboard";
 
@@ -27,9 +28,11 @@ export default function SessionDashboardPage() {
     partnerAlerts,
     loading,
     syncing,
+    needsAuth,
     error,
     setError,
     loadAll,
+    unlockSession,
     selectActiveMember,
     updateLogInList,
   } = useSessionDashboard(code);
@@ -46,6 +49,16 @@ export default function SessionDashboardPage() {
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (needsAuth) {
+    return (
+      <SessionUnlockCard
+        code={code}
+        onUnlock={unlockSession}
+        onBackHome={() => router.push("/")}
+      />
     );
   }
 
@@ -99,8 +112,7 @@ export default function SessionDashboardPage() {
           code={code}
           membersSummary={summary.members_summary}
           activeMemberId={activeMemberId}
-          onPartnerJoined={async (memberId) => {
-            selectActiveMember(memberId);
+          onPartnerJoined={async () => {
             await loadAll(false);
           }}
           onError={setError}

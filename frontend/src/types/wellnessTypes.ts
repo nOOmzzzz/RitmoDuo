@@ -21,6 +21,7 @@ export interface DuoSession {
 export interface SessionJoinResponse {
   session: DuoSession;
   member: Member;
+  access_token: string;
 }
 
 export interface StoredSession {

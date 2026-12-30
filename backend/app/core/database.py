@@ -52,6 +52,8 @@ def ensure_schema_columns() -> None:
                 conn.execute(text("ALTER TABLE sessions ADD COLUMN start_date DATE NULL"))
             if "end_date" not in cols:
                 conn.execute(text("ALTER TABLE sessions ADD COLUMN end_date DATE NULL"))
+            if "pin_hash" not in cols:
+                conn.execute(text("ALTER TABLE sessions ADD COLUMN pin_hash VARCHAR(255) NULL"))
 
 
 def ensure_db_ready() -> None:
