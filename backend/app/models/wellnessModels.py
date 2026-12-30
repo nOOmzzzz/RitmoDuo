@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.database import Base
+from app.core.database import Base
 
 
 def utcnow() -> datetime:
@@ -50,7 +50,7 @@ class Member(Base):
         ForeignKey("sessions.id", ondelete="CASCADE"), index=True, nullable=False
     )
     name: Mapped[str] = mapped_column(String(80), nullable=False)
-    avatar_color: Mapped[str] = mapped_column(String(20), nullable=False, default="#2F6F5E")
+    avatar_color: Mapped[str] = mapped_column(String(20), nullable=False, default="#00A884")
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     session: Mapped["DuoSession"] = relationship(back_populates="members")
@@ -85,38 +85,6 @@ class Goal(Base):
     logs: Mapped[list["DailyLog"]] = relationship(back_populates="goal")
 
 
-class DailyLog(Base):
-    __tablename__ = "daily_logs"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    session_id: Mapped[int] = mapped_column(
-        ForeignKey("sessions.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    member_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    goal_id: Mapped[int | None] = mapped_column(
-        ForeignKey("goals.id", ondelete="SET NULL"), index=True, nullable=True
-    )
-    log_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
-    category: Mapped[str] = mapped_column(String(24), nullable=False)
-    title: Mapped[str] = mapped_column(String(180), nullable=False)
-    value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    weight_delta: Mapped[float | None] = mapped_column(Float, nullable=True)
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    cheers_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-
-    session: Mapped["DuoSession"] = relationship(back_populates="logs")
-    member: Mapped["Member"] = relationship(back_populates="logs")
-    goal: Mapped["Goal | None"] = relationship(back_populates="logs")
-    routine_id: Mapped[int | None] = mapped_column(
-        ForeignKey("routines.id", ondelete="SET NULL"), index=True, nullable=True
-    )
-    routine: Mapped["Routine | None"] = relationship(back_populates="logs")
-
-
 class Routine(Base):
     __tablename__ = "routines"
 
@@ -138,3 +106,35 @@ class Routine(Base):
     session: Mapped["DuoSession"] = relationship(back_populates="routines")
     member: Mapped["Member | None"] = relationship(back_populates="routines")
     logs: Mapped[list["DailyLog"]] = relationship(back_populates="routine")
+
+
+class DailyLog(Base):
+    __tablename__ = "daily_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    goal_id: Mapped[int | None] = mapped_column(
+        ForeignKey("goals.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    routine_id: Mapped[int | None] = mapped_column(
+        ForeignKey("routines.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    log_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    category: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    weight_delta: Mapped[float | None] = mapped_column(Float, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cheers_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    session: Mapped["DuoSession"] = relationship(back_populates="logs")
+    member: Mapped["Member"] = relationship(back_populates="logs")
+    goal: Mapped["Goal | None"] = relationship(back_populates="logs")
+    routine: Mapped["Routine | None"] = relationship(back_populates="logs")
