@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Flame, UserPlus } from "lucide-react";
-import { wellnessApi } from "@/services/wellnessApi";
+import { Check, Copy, Flame, UserPlus } from "lucide-react";
 import { MemberSummary } from "@/types/wellnessTypes";
 import { shortDayLetter } from "@/utils/dateUtils";
 
@@ -10,37 +9,22 @@ interface MemberOverviewGridProps {
   code: string;
   membersSummary: MemberSummary[];
   activeMemberId: number | null;
-  onPartnerJoined: (memberId: number) => Promise<void>;
-  onError: (msg: string | null) => void;
 }
 
 export function MemberOverviewGrid({
   code,
   membersSummary,
   activeMemberId,
-  onPartnerJoined,
-  onError,
 }: MemberOverviewGridProps) {
-  const [partnerName, setPartnerName] = useState("");
-  const [joiningPartner, setJoiningPartner] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  async function handleJoinPartner(e: React.FormEvent) {
-    e.preventDefault();
-    if (!partnerName.trim()) return;
-    setJoiningPartner(true);
-    onError(null);
+  async function copyInviteCode() {
     try {
-      const res = await wellnessApi.addMember(code, {
-        member_name: partnerName.trim(),
-      });
-      setPartnerName("");
-      await onPartnerJoined(res.member.id);
-    } catch (err) {
-      onError(
-        err instanceof Error ? err.message : "No se pudo agregar al integrante."
-      );
-    } finally {
-      setJoiningPartner(false);
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // clipboard unavailable
     }
   }
 
@@ -149,33 +133,37 @@ export function MemberOverviewGrid({
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F05438] mb-1.5">
               <UserPlus className="w-4 h-4" />
-              Falta el segundo integrante
+              Invita a tu compañero/a
             </div>
             <h2 className="font-semibold text-base text-[#111315]">
-              Comparte el código <span className="font-mono">{code}</span>
+              Código de invitación:{" "}
+              <span className="font-mono text-[#00A884]">{code}</span>
             </h2>
             <p className="text-xs text-[#525866] mt-1">
-              Puede entrar desde su navegador con el código, o agrégalo aquí
-              directamente:
+              Pídele que cree su cuenta personal y elija la pestaña{" "}
+              <strong>Invitación</strong> con este código y el PIN que definiste.
+              Al unirse, el espacio quedará cerrado para ustedes dos.
             </p>
           </div>
-          <form onSubmit={handleJoinPartner} className="flex gap-2">
-            <input
-              type="text"
-              value={partnerName}
-              onChange={(e) => setPartnerName(e.target.value)}
-              placeholder="Nombre del 2do integrante"
-              className="flex-1 px-3 py-2 rounded-lg border border-[#D1D5DB] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#00A884]/25 focus:border-[#00A884]"
-              required
-            />
+          <div>
             <button
-              type="submit"
-              disabled={joiningPartner}
-              className="px-4 py-2 rounded-lg bg-[#F05438] hover:bg-[#D94429] text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
+              type="button"
+              onClick={copyInviteCode}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#D1D5DB] bg-white hover:bg-[#F3F4F6] text-xs font-semibold text-[#111315] cursor-pointer"
             >
-              Agregar
+              {copied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-[#00A884]" />
+                  Código copiado
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  Copiar código {code}
+                </>
+              )}
             </button>
-          </form>
+          </div>
         </div>
       )}
     </section>

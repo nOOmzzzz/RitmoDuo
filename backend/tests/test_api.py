@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.database import Base, engine
+from app.core.security import create_user_token
 from app.main import app
 
 
@@ -249,3 +250,82 @@ def test_session_date_range_and_cross_session_token_blocked():
     )
     assert patch_res.status_code == 200
     assert patch_res.json()["end_date"] == new_end
+
+
+def test_better_auth_workspace_and_legacy_fallback():
+    # 1. Create a legacy session (pre-Better Auth, members have auth_user_id = None)
+    legacy = client.post(
+        "/api/v1/sessions",
+        json={"session_name": "Espacio Antiguo", "member_name": "Ana", "pin": "2468"},
+    ).json()
+    legacy_code = legacy["session"]["code"]
+    ana_member_id = legacy["member"]["id"]
+    legacy_headers = auth_headers(legacy["access_token"])
+
+    carlos_member_id = client.post(
+        f"/api/v1/sessions/{legacy_code}/members",
+        headers=legacy_headers,
+        json={"member_name": "Carlos"},
+    ).json()["member"]["id"]
+
+    # Log historical activity on the legacy session
+    client.post(
+        f"/api/v1/sessions/{legacy_code}/logs",
+        headers=legacy_headers,
+        json={"member_id": ana_member_id, "category": "weight", "title": "Peso historico", "value": 64.0, "unit": "kg"},
+    )
+
+    # 2. Ana signs in with Better Auth (user_ana_1) -> initially unlinked
+    ana_ba_headers = auth_headers(create_user_token("ba_user_ana", "ana@test.com", "Ana"))
+    ws = client.get("/api/v1/me/workspace", headers=ana_ba_headers).json()
+    assert ws["linked"] is False
+
+    # 3. Ana previews legacy space with code + PIN and claims her profile
+    preview = client.post(
+        "/api/v1/me/workspace/legacy-preview",
+        headers=ana_ba_headers,
+        json={"code": legacy_code, "pin": "2468"},
+    )
+    assert preview.status_code == 200
+    assert len(preview.json()["unclaimed_members"]) == 2
+
+    claim_ana = client.post(
+        "/api/v1/me/workspace/legacy-claim",
+        headers=ana_ba_headers,
+        json={"code": legacy_code, "pin": "2468", "member_id": ana_member_id},
+    )
+    assert claim_ana.status_code == 200
+    assert claim_ana.json()["linked"] is True
+    assert claim_ana.json()["member"]["id"] == ana_member_id
+
+    # Ana's historical logs are preserved!
+    logs = client.get(f"/api/v1/sessions/{legacy_code}/logs", headers=ana_ba_headers).json()
+    assert len(logs) == 1
+    assert logs[0]["title"] == "Peso historico"
+
+    # Ana cannot impersonate Carlos when posting logs
+    impersonate = client.post(
+        f"/api/v1/sessions/{legacy_code}/logs",
+        headers=ana_ba_headers,
+        json={"member_id": carlos_member_id, "category": "exercise", "title": "Fake"},
+    )
+    assert impersonate.status_code == 403
+
+    # 4. Carlos claims the 2nd profile -> space becomes 100% sealed against outsiders!
+    carlos_ba_headers = auth_headers(create_user_token("ba_user_carlos", "carlos@test.com", "Carlos"))
+    claim_carlos = client.post(
+        "/api/v1/me/workspace/legacy-claim",
+        headers=carlos_ba_headers,
+        json={"code": legacy_code, "pin": "2468", "member_id": carlos_member_id},
+    )
+    assert claim_carlos.status_code == 200
+
+    outsider_headers = auth_headers(create_user_token("ba_outsider", "x@test.com", "Intruso"))
+    sealed = client.post(
+        "/api/v1/me/workspace/legacy-preview",
+        headers=outsider_headers,
+        json={"code": legacy_code, "pin": "2468"},
+    )
+    assert sealed.status_code == 409
+    assert client.get(f"/api/v1/sessions/{legacy_code}/summary", headers=outsider_headers).status_code == 403
+

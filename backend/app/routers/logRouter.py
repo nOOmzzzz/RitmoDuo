@@ -1,6 +1,7 @@
 from datetime import date
+from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -29,7 +30,17 @@ def list_logs(
 
 
 @router.post("", response_model=DailyLogOut, status_code=status.HTTP_201_CREATED)
-def create_log(code: str, payload: DailyLogCreate, db: Session = Depends(get_db)):
+def create_log(
+    code: str,
+    payload: DailyLogCreate,
+    auth_payload: dict[str, Any] = Depends(require_session_auth),
+    db: Session = Depends(get_db),
+):
+    if auth_payload.get("uid") and auth_payload.get("mid") != payload.member_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo puedes registrar actividades con tu propio perfil.",
+        )
     return logService.create_log(db, code, payload)
 
 

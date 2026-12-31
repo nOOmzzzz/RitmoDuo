@@ -5,6 +5,7 @@ export interface Member {
   id: number;
   name: string;
   avatar_color: string;
+  is_claimed?: boolean;
   joined_at: string;
 }
 
@@ -155,4 +156,16 @@ export interface SessionSummary {
   members_summary: MemberSummary[];
   active_goals_count: number;
   comparison: DuoComparison;
+}
+
+export interface WorkspaceStatus {
+  linked: boolean;
+  session: DuoSession | null;
+  member: Member | null;
+}
+
+export interface LegacyPreview {
+  code: string;
+  session_name: string;
+  unclaimed_members: Member[];
 }

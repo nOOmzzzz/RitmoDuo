@@ -54,6 +54,12 @@ def ensure_schema_columns() -> None:
                 conn.execute(text("ALTER TABLE sessions ADD COLUMN end_date DATE NULL"))
             if "pin_hash" not in cols:
                 conn.execute(text("ALTER TABLE sessions ADD COLUMN pin_hash VARCHAR(255) NULL"))
+    if "members" in tables:
+        cols = {c["name"] for c in inspector.get_columns("members")}
+        if "auth_user_id" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE members ADD COLUMN auth_user_id VARCHAR(64) NULL"))
+                conn.execute(text("CREATE UNIQUE INDEX ix_members_auth_user_id ON members (auth_user_id)"))
 
 
 def ensure_db_ready() -> None:

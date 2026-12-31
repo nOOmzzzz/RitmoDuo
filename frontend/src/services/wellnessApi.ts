@@ -4,16 +4,13 @@ import {
   DuoSession,
   FrequencyType,
   Goal,
+  LegacyPreview,
   PartnerAlert,
   Routine,
-  SessionJoinResponse,
   SessionSummary,
+  WorkspaceStatus,
 } from "@/types/wellnessTypes";
 import { localTodayISO } from "@/utils/dateUtils";
-
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
-  "http://localhost:8000";
 
 export class ApiError extends Error {
   status: number;
@@ -23,53 +20,13 @@ export class ApiError extends Error {
   }
 }
 
-export function getSessionToken(code: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return localStorage.getItem(`ritmoduo_token_${code.trim().toUpperCase()}`);
-  } catch {
-    return null;
-  }
-}
-
-export function saveSessionToken(code: string, token: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(`ritmoduo_token_${code.trim().toUpperCase()}`, token);
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export function clearSessionToken(code: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.removeItem(`ritmoduo_token_${code.trim().toUpperCase()}`);
-  } catch {
-    // ignore storage errors
-  }
-}
-
-async function request<T>(
-  path: string,
-  init?: RequestInit,
-  authCode?: string
-): Promise<T> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...((init?.headers as Record<string, string>) || {}),
-  };
-
-  if (authCode) {
-    const token = getSessionToken(authCode);
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
-
-  const res = await fetch(`${API_BASE}${path}`, {
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api/wellness${path}`, {
     ...init,
-    headers,
+    headers: {
+      "Content-Type": "application/json",
+      ...((init?.headers as Record<string, string>) || {}),
+    },
     cache: "no-store",
   });
 
@@ -93,50 +50,47 @@ async function request<T>(
 }
 
 export const wellnessApi = {
-  createSession: (body: {
+  getMyWorkspace: () => request<WorkspaceStatus>("/me/workspace"),
+
+  createMyWorkspace: (body: {
     session_name: string;
-    member_name: string;
+    member_name?: string;
     pin: string;
     avatar_color?: string;
     start_date?: string | null;
     end_date?: string | null;
   }) =>
-    request<SessionJoinResponse>("/api/v1/sessions", {
+    request<WorkspaceStatus>("/me/workspace/create", {
       method: "POST",
       body: JSON.stringify(body),
     }),
 
-  joinSession: (
-    code: string,
-    body: { member_name: string; pin: string; avatar_color?: string }
-  ) =>
-    request<SessionJoinResponse>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/join`,
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      }
-    ),
+  joinMyWorkspace: (body: {
+    code: string;
+    pin: string;
+    member_name?: string;
+    avatar_color?: string;
+  }) =>
+    request<WorkspaceStatus>("/me/workspace/join", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
-  addMember: (
-    code: string,
-    body: { member_name: string; avatar_color?: string }
-  ) =>
-    request<SessionJoinResponse>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/members`,
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-      code
-    ),
+  previewLegacyWorkspace: (body: { code: string; pin?: string }) =>
+    request<LegacyPreview>("/me/workspace/legacy-preview", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
-  getSession: (code: string) =>
-    request<DuoSession>(
-      `/api/v1/sessions/${encodeURIComponent(code)}`,
-      undefined,
-      code
-    ),
+  claimLegacyWorkspace: (body: {
+    code: string;
+    pin?: string;
+    member_id: number;
+  }) =>
+    request<WorkspaceStatus>("/me/workspace/legacy-claim", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   updateSession: (
     code: string,
@@ -146,28 +100,18 @@ export const wellnessApi = {
       end_date?: string | null;
     }
   ) =>
-    request<DuoSession>(
-      `/api/v1/sessions/${encodeURIComponent(code)}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify(body),
-      },
-      code
-    ),
+    request<DuoSession>(`/sessions/${encodeURIComponent(code)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
 
   getSummary: (code: string) =>
     request<SessionSummary>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/summary?today=${localTodayISO()}`,
-      undefined,
-      code
+      `/sessions/${encodeURIComponent(code)}/summary?today=${localTodayISO()}`
     ),
 
   listGoals: (code: string) =>
-    request<Goal[]>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/goals`,
-      undefined,
-      code
-    ),
+    request<Goal[]>(`/sessions/${encodeURIComponent(code)}/goals`),
 
   createGoal: (
     code: string,
@@ -181,27 +125,19 @@ export const wellnessApi = {
       frequency: FrequencyType;
     }
   ) =>
-    request<Goal>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/goals`,
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-      code
-    ),
+    request<Goal>(`/sessions/${encodeURIComponent(code)}/goals`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   deleteGoal: (code: string, goalId: number) =>
-    request<void>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/goals/${goalId}`,
-      { method: "DELETE" },
-      code
-    ),
+    request<void>(`/sessions/${encodeURIComponent(code)}/goals/${goalId}`, {
+      method: "DELETE",
+    }),
 
   listLogs: (code: string, days = 21) =>
     request<DailyLog[]>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/logs?days=${days}`,
-      undefined,
-      code
+      `/sessions/${encodeURIComponent(code)}/logs?days=${days}`
     ),
 
   createLog: (
@@ -218,34 +154,25 @@ export const wellnessApi = {
       notes: string | null;
     }
   ) =>
-    request<DailyLog>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/logs`,
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-      code
-    ),
+    request<DailyLog>(`/sessions/${encodeURIComponent(code)}/logs`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   cheerLog: (code: string, logId: number) =>
     request<DailyLog>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/logs/${logId}/cheer`,
-      { method: "POST" },
-      code
+      `/sessions/${encodeURIComponent(code)}/logs/${logId}/cheer`,
+      { method: "POST" }
     ),
 
   deleteLog: (code: string, logId: number) =>
-    request<void>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/logs/${logId}`,
-      { method: "DELETE" },
-      code
-    ),
+    request<void>(`/sessions/${encodeURIComponent(code)}/logs/${logId}`, {
+      method: "DELETE",
+    }),
 
   listRoutines: (code: string) =>
     request<Routine[]>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/routines?today=${localTodayISO()}`,
-      undefined,
-      code
+      `/sessions/${encodeURIComponent(code)}/routines?today=${localTodayISO()}`
     ),
 
   createRoutine: (
@@ -260,25 +187,21 @@ export const wellnessApi = {
     }
   ) =>
     request<Routine>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/routines?today=${localTodayISO()}`,
+      `/sessions/${encodeURIComponent(code)}/routines?today=${localTodayISO()}`,
       {
         method: "POST",
         body: JSON.stringify(body),
-      },
-      code
+      }
     ),
 
   deleteRoutine: (code: string, routineId: number) =>
     request<void>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/routines/${routineId}`,
-      { method: "DELETE" },
-      code
+      `/sessions/${encodeURIComponent(code)}/routines/${routineId}`,
+      { method: "DELETE" }
     ),
 
   listAlerts: (code: string) =>
     request<PartnerAlert[]>(
-      `/api/v1/sessions/${encodeURIComponent(code)}/alerts?today=${localTodayISO()}`,
-      undefined,
-      code
+      `/sessions/${encodeURIComponent(code)}/alerts?today=${localTodayISO()}`
     ),
 };

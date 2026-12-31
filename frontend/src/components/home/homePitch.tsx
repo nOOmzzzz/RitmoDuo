@@ -6,8 +6,8 @@ export function HomePitch() {
           Tu rutina de bienestar, compartida de a dos.
         </h1>
         <p className="text-base sm:text-lg text-[#525866] leading-relaxed max-w-[46ch]">
-          Crea una sesión con código, fija tus objetivos y rutinas semanales, y
-          sigue cada día el avance de ambos.
+          Inicia sesión desde cualquier dispositivo, vincula tu espacio privado
+          y sigue cada día el progreso de ambos sin enlaces expuestos.
         </p>
       </div>
 
@@ -18,10 +18,11 @@ export function HomePitch() {
           </span>
           <div>
             <p className="text-sm font-semibold text-[#111315]">
-              Espacio privado con código compartido
+              Cuenta personal segura con Better Auth
             </p>
             <p className="text-xs text-[#525866] mt-0.5">
-              Sin contraseñas. Genera un código y compártelo con tu compañero/a.
+              Vuelve a entrar cuando quieras solo con tu correo y contraseña,
+              sin recordar códigos ni depender de un enlace.
             </p>
           </div>
         </li>
@@ -45,11 +46,11 @@ export function HomePitch() {
           </span>
           <div>
             <p className="text-sm font-semibold text-[#111315]">
-              Registro diario y comparativa por periodo
+              Espacio blindado para 2 y migración sin perder datos
             </p>
             <p className="text-xs text-[#525866] mt-0.5">
-              Ejercicio, comidas y variación automática de peso con marcador de
-              quién avanza más.
+              ¿Ya tenías un código DUO anterior? Reclama tu perfil una sola vez
+              y conserva todo tu historial.
             </p>
           </div>
         </li>

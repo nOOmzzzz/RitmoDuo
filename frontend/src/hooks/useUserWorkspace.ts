@@ -1,13 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ApiError,
-  clearSessionToken,
-  getSessionToken,
-  saveSessionToken,
-  wellnessApi,
-} from "@/services/wellnessApi";
+import { ApiError, wellnessApi } from "@/services/wellnessApi";
 import {
   DailyLog,
   Goal,
@@ -15,30 +9,37 @@ import {
   PartnerAlert,
   Routine,
   SessionSummary,
+  WorkspaceStatus,
 } from "@/types/wellnessTypes";
 
-export function useSessionDashboard(code: string) {
+export function useUserWorkspace(enabled: boolean) {
+  const [workspace, setWorkspace] = useState<WorkspaceStatus | null>(null);
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [alerts, setAlerts] = useState<PartnerAlert[]>([]);
   const [logs, setLogs] = useState<DailyLog[]>([]);
-  const [activeMemberId, setActiveMemberId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [needsAuth, setNeedsAuth] = useState(false);
+  const [unauthorized, setUnauthorized] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = useCallback(
     async (silent = false) => {
-      if (!code) return;
-      if (!getSessionToken(code)) {
-        setNeedsAuth(true);
-        setLoading(false);
-        return;
-      }
+      if (!enabled) return;
       if (silent) setSyncing(true);
       try {
+        const ws = await wellnessApi.getMyWorkspace();
+        setWorkspace(ws);
+        setUnauthorized(false);
+
+        if (!ws.linked || !ws.session) {
+          setSummary(null);
+          setError(null);
+          return;
+        }
+
+        const code = ws.session.code;
         const [sumData, goalsData, routinesData, alertsData, logsData] =
           await Promise.all([
             wellnessApi.getSummary(code),
@@ -52,28 +53,13 @@ export function useSessionDashboard(code: string) {
         setRoutines(routinesData);
         setAlerts(alertsData);
         setLogs(logsData);
-        setNeedsAuth(false);
         setError(null);
-
-        const stored = localStorage.getItem(`ritmoduo_member_${code}`);
-        const sessionMembers = sumData.session.members;
-        if (stored && sessionMembers.some((m) => m.id === Number(stored))) {
-          setActiveMemberId((prev) => prev ?? Number(stored));
-        } else if (sessionMembers.length > 0) {
-          setActiveMemberId((prev) =>
-            prev && sessionMembers.some((m) => m.id === prev)
-              ? prev
-              : sessionMembers[0].id
-          );
-        }
       } catch (err) {
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          clearSessionToken(code);
-          setNeedsAuth(true);
-          setSummary(null);
+        if (err instanceof ApiError && err.status === 401) {
+          setUnauthorized(true);
         } else if (!silent) {
           setError(
-            err instanceof Error ? err.message : "No se pudo cargar la sesión."
+            err instanceof Error ? err.message : "No se pudo cargar tu tablero."
           );
         }
       } finally {
@@ -81,23 +67,22 @@ export function useSessionDashboard(code: string) {
         setSyncing(false);
       }
     },
-    [code]
+    [enabled]
   );
 
   useEffect(() => {
+    if (!enabled) return;
     loadAll(false);
 
     const interval = setInterval(() => {
-      if (document.visibilityState === "visible" && !needsAuth) {
+      if (document.visibilityState === "visible") {
         loadAll(true);
       }
     }, 5000);
 
-    const handleFocus = () => {
-      if (!needsAuth) loadAll(true);
-    };
+    const handleFocus = () => loadAll(true);
     const handleVisibility = () => {
-      if (document.visibilityState === "visible" && !needsAuth) {
+      if (document.visibilityState === "visible") {
         loadAll(true);
       }
     };
@@ -110,34 +95,12 @@ export function useSessionDashboard(code: string) {
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [loadAll, needsAuth]);
-
-  const unlockSession = useCallback(
-    async (memberName: string, pin: string) => {
-      const res = await wellnessApi.joinSession(code, {
-        member_name: memberName.trim(),
-        pin: pin.trim(),
-      });
-      saveSessionToken(code, res.access_token);
-      localStorage.setItem(`ritmoduo_member_${code}`, String(res.member.id));
-      setActiveMemberId(res.member.id);
-      setNeedsAuth(false);
-      setLoading(true);
-      await loadAll(false);
-    },
-    [code, loadAll]
-  );
+  }, [enabled, loadAll]);
 
   const members: Member[] = summary?.session.members || [];
-  const activeMember = members.find((m) => m.id === activeMemberId) || null;
-
-  const selectActiveMember = useCallback(
-    (id: number) => {
-      setActiveMemberId(id);
-      localStorage.setItem(`ritmoduo_member_${code}`, String(id));
-    },
-    [code]
-  );
+  const activeMember = workspace?.member || null;
+  const activeMemberId = activeMember?.id ?? null;
+  const code = workspace?.session?.code || "";
 
   const partnerAlerts = useMemo(
     () =>
@@ -153,6 +116,8 @@ export function useSessionDashboard(code: string) {
   }, []);
 
   return {
+    workspace,
+    code,
     summary,
     goals,
     routines,
@@ -163,12 +128,10 @@ export function useSessionDashboard(code: string) {
     partnerAlerts,
     loading,
     syncing,
-    needsAuth,
+    unauthorized,
     error,
     setError,
     loadAll,
-    unlockSession,
-    selectActiveMember,
     updateLogInList,
   };
 }

@@ -11,6 +11,7 @@ from app.routers import (
     logRouter,
     routineRouter,
     sessionRouter,
+    workspaceRouter,
 )
 
 
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
     )
 
     application.include_router(healthRouter.router)
+    application.include_router(workspaceRouter.router)
     application.include_router(sessionRouter.router)
     application.include_router(goalRouter.router)
     application.include_router(routineRouter.router)

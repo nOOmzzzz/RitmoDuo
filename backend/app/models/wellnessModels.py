@@ -50,6 +50,9 @@ class Member(Base):
     session_id: Mapped[int] = mapped_column(
         ForeignKey("sessions.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    auth_user_id: Mapped[str | None] = mapped_column(
+        String(64), unique=True, index=True, nullable=True
+    )
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     avatar_color: Mapped[str] = mapped_column(String(20), nullable=False, default="#00A884")
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -60,6 +63,10 @@ class Member(Base):
     logs: Mapped[list["DailyLog"]] = relationship(
         back_populates="member", cascade="all, delete-orphan"
     )
+
+    @property
+    def is_claimed(self) -> bool:
+        return self.auth_user_id is not None
 
 
 class Goal(Base):

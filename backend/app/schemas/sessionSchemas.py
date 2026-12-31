@@ -7,6 +7,7 @@ class MemberOut(BaseModel):
     id: int
     name: str
     avatar_color: str
+    is_claimed: bool = False
     joined_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

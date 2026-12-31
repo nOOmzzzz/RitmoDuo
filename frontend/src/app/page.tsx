@@ -1,61 +1,54 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BetterAuthCard } from "@/components/home/betterAuthCard";
 import { HomeHeader } from "@/components/home/homeHeader";
 import { HomePitch } from "@/components/home/homePitch";
-import { SessionAuthCard } from "@/components/home/sessionAuthCard";
-import { saveSessionToken } from "@/services/wellnessApi";
-import { DuoSession, StoredSession } from "@/types/wellnessTypes";
+import { authClient } from "@/lib/authClient";
 
-export default function HomePage() {
+function HomeContent() {
   const router = useRouter();
-  const [lastSession, setLastSession] = useState<StoredSession | null>(null);
+  const searchParams = useSearchParams();
+  const migrateCode = searchParams.get("migrate");
+  const { data: session, isPending } = authClient.useSession();
+
+  const targetUrl = migrateCode
+    ? `/tablero?migrate=${encodeURIComponent(migrateCode)}`
+    : "/tablero";
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("ritmoduo_last_session");
-      if (raw) {
-        setLastSession(JSON.parse(raw));
-      }
-    } catch {
-      // ignore storage errors
+    if (!isPending && session?.user) {
+      router.replace(targetUrl);
     }
-  }, []);
-
-  function handleSessionReady(
-    session: DuoSession,
-    memberId: number,
-    memberName: string,
-    accessToken: string
-  ) {
-    const payload: StoredSession = {
-      code: session.code,
-      sessionName: session.name,
-      memberId,
-      memberName,
-    };
-    localStorage.setItem("ritmoduo_last_session", JSON.stringify(payload));
-    localStorage.setItem(`ritmoduo_member_${session.code}`, String(memberId));
-    saveSessionToken(session.code, accessToken);
-    router.push(`/sesion/${session.code}`);
-  }
+  }, [isPending, session, router, targetUrl]);
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[#F6F7F8] text-[#111315]">
       <HomeHeader
-        lastSession={lastSession}
-        onResume={(code) => router.push(`/sesion/${code}`)}
+        userName={session?.user?.name}
+        onGoDashboard={() => router.push(targetUrl)}
       />
 
       <main className="flex-1 flex items-center">
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 lg:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
             <HomePitch />
-            <SessionAuthCard onSuccess={handleSessionReady} />
+            <BetterAuthCard
+              migrateCode={migrateCode}
+              onAuthenticated={() => router.push(targetUrl)}
+            />
           </div>
         </div>
       </main>
     </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#F6F7F8]" />}>
+      <HomeContent />
+    </Suspense>
   );
 }
