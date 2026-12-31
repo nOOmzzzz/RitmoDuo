@@ -1,14 +1,13 @@
 "use client";
 
 import { Suspense, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { BetterAuthCard } from "@/components/home/betterAuthCard";
 import { HomeHeader } from "@/components/home/homeHeader";
 import { HomePitch } from "@/components/home/homePitch";
 import { authClient } from "@/lib/authClient";
 
 function HomeContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const migrateCode = searchParams.get("migrate");
   const { data: session, isPending } = authClient.useSession();
@@ -17,17 +16,21 @@ function HomeContent() {
     ? `/tablero?migrate=${encodeURIComponent(migrateCode)}`
     : "/tablero";
 
+  function navigateToWorkspace() {
+    window.location.assign(targetUrl);
+  }
+
   useEffect(() => {
     if (!isPending && session?.user) {
-      router.replace(targetUrl);
+      window.location.replace(targetUrl);
     }
-  }, [isPending, session, router, targetUrl]);
+  }, [isPending, session, targetUrl]);
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[#F6F7F8] text-[#111315]">
       <HomeHeader
         userName={session?.user?.name}
-        onGoDashboard={() => router.push(targetUrl)}
+        onGoDashboard={navigateToWorkspace}
       />
 
       <main className="flex-1 flex items-center">
@@ -36,7 +39,7 @@ function HomeContent() {
             <HomePitch />
             <BetterAuthCard
               migrateCode={migrateCode}
-              onAuthenticated={() => router.push(targetUrl)}
+              onAuthenticated={navigateToWorkspace}
             />
           </div>
         </div>

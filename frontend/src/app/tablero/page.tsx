@@ -1,7 +1,7 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ActivityFeedSection } from "@/components/dashboard/activityFeedSection";
 import { ActivityLogComposer } from "@/components/dashboard/activityLogComposer";
 import { ComparisonCard } from "@/components/dashboard/comparisonCard";
@@ -15,10 +15,10 @@ import { useUserWorkspace } from "@/hooks/useUserWorkspace";
 import { authClient } from "@/lib/authClient";
 
 function TableroContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const migrateCode = searchParams.get("migrate");
   const { data: authSession, isPending: authPending } = authClient.useSession();
+  const [signingOut, setSigningOut] = useState(false);
 
   const {
     workspace,
@@ -38,23 +38,28 @@ function TableroContent() {
     setError,
     loadAll,
     updateLogInList,
-  } = useUserWorkspace(!authPending && Boolean(authSession?.user));
+  } = useUserWorkspace(!signingOut && !authPending && Boolean(authSession?.user));
 
   useEffect(() => {
+    if (signingOut) return;
     if ((!authPending && !authSession?.user) || unauthorized) {
       const dest = migrateCode
         ? `/?migrate=${encodeURIComponent(migrateCode)}`
         : "/";
-      router.replace(dest);
+      window.location.replace(dest);
     }
-  }, [authPending, authSession, unauthorized, router, migrateCode]);
+  }, [signingOut, authPending, authSession, unauthorized, migrateCode]);
 
   async function handleSignOut() {
-    await authClient.signOut();
-    router.replace("/");
+    setSigningOut(true);
+    try {
+      await authClient.signOut();
+    } finally {
+      window.location.replace("/");
+    }
   }
 
-  if (authPending || loading) {
+  if (signingOut || authPending || loading) {
     return (
       <div className="min-h-screen bg-[#F6F7F8] flex items-center justify-center">
         <div className="w-full max-w-6xl px-6 space-y-4 animate-pulse">
