@@ -26,6 +26,39 @@ const pool = createPool({
     : undefined,
 });
 
+const socialProviders = {
+  ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+    ? {
+        google: {
+          clientId: process.env.GOOGLE_CLIENT_ID,
+          clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          prompt: "select_account" as const,
+        },
+      }
+    : {}),
+  ...(process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET
+    ? {
+        microsoft: {
+          clientId: process.env.MICROSOFT_CLIENT_ID,
+          clientSecret: process.env.MICROSOFT_CLIENT_SECRET,
+          tenantId: process.env.MICROSOFT_TENANT_ID || "common",
+          prompt: "select_account" as const,
+        },
+      }
+    : {}),
+  ...(process.env.APPLE_CLIENT_ID && process.env.APPLE_CLIENT_SECRET
+    ? {
+        apple: {
+          clientId: process.env.APPLE_CLIENT_ID,
+          clientSecret: process.env.APPLE_CLIENT_SECRET,
+          ...(process.env.APPLE_APP_BUNDLE_IDENTIFIER
+            ? { appBundleIdentifier: process.env.APPLE_APP_BUNDLE_IDENTIFIER }
+            : {}),
+        },
+      }
+    : {}),
+};
+
 export const auth = betterAuth({
   database: pool,
   secret:
@@ -35,6 +68,7 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 8,
   },
+  socialProviders,
   session: {
     cookieCache: {
       enabled: true,
@@ -45,6 +79,7 @@ export const auth = betterAuth({
     "http://localhost:3000",
     "https://ritmoduo.vercel.app",
     "https://*.vercel.app",
+    "https://appleid.apple.com",
   ],
   plugins: [nextCookies()],
 });
