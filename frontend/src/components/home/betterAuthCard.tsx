@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 import { ArrowRight, LogIn, UserPlus } from "lucide-react";
 import { authClient } from "@/lib/authClient";
 
-type SocialProviderId = "google" | "microsoft" | "apple";
+type SocialProviderId = "google" | "microsoft";
 
 interface ProviderAvailability {
   google: boolean;
   microsoft: boolean;
-  apple: boolean;
 }
 
 interface BetterAuthCardProps {
@@ -25,10 +24,6 @@ const PROVIDER_ENV_HINT: Record<SocialProviderId, { label: string; vars: string 
   microsoft: {
     label: "Microsoft",
     vars: "MICROSOFT_CLIENT_ID y MICROSOFT_CLIENT_SECRET",
-  },
-  apple: {
-    label: "Apple",
-    vars: "APPLE_CLIENT_ID y APPLE_CLIENT_SECRET",
   },
 };
 
@@ -173,8 +168,8 @@ export function BetterAuthCard({
           </button>
         </div>
 
-        {/* Social Sign-In Row: Google, Microsoft, Apple */}
-        <div className="grid grid-cols-3 gap-2.5 mb-5">
+        {/* Social Sign-In Row: Google & Microsoft */}
+        <div className="grid grid-cols-2 gap-2.5 mb-5">
           <button
             type="button"
             onClick={() => handleSocialSignIn("google")}
@@ -206,21 +201,6 @@ export function BetterAuthCard({
               <span className="bg-[#FFB900] rounded-[1px]" />
             </span>
             <span>{socialLoading === "microsoft" ? "..." : "Microsoft"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSocialSignIn("apple")}
-            disabled={socialLoading !== null || loading}
-            className="py-2.5 px-3 rounded-lg border border-[#D1D5DB] bg-white hover:bg-[#F6F7F8] text-xs font-semibold text-[#111315] flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.99]"
-          >
-            <img
-              src="https://cdn.simpleicons.org/apple/111315"
-              alt=""
-              aria-hidden="true"
-              className="w-4 h-4 shrink-0"
-            />
-            <span>{socialLoading === "apple" ? "..." : "Apple"}</span>
           </button>
         </div>
 

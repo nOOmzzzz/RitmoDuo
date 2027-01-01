@@ -8,8 +8,5 @@ export function GET() {
     microsoft: Boolean(
       process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET
     ),
-    apple: Boolean(
-      process.env.APPLE_CLIENT_ID && process.env.APPLE_CLIENT_SECRET
-    ),
   });
 }

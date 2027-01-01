@@ -46,17 +46,6 @@ const socialProviders = {
         },
       }
     : {}),
-  ...(process.env.APPLE_CLIENT_ID && process.env.APPLE_CLIENT_SECRET
-    ? {
-        apple: {
-          clientId: process.env.APPLE_CLIENT_ID,
-          clientSecret: process.env.APPLE_CLIENT_SECRET,
-          ...(process.env.APPLE_APP_BUNDLE_IDENTIFIER
-            ? { appBundleIdentifier: process.env.APPLE_APP_BUNDLE_IDENTIFIER }
-            : {}),
-        },
-      }
-    : {}),
 };
 
 export const auth = betterAuth({
@@ -79,7 +68,6 @@ export const auth = betterAuth({
     "http://localhost:3000",
     "https://ritmoduo.vercel.app",
     "https://*.vercel.app",
-    "https://appleid.apple.com",
   ],
   plugins: [nextCookies()],
 });
