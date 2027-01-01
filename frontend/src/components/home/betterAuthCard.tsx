@@ -182,7 +182,7 @@ export function BetterAuthCard({
             className="py-2.5 px-3 rounded-lg border border-[#D1D5DB] bg-white hover:bg-[#F6F7F8] text-xs font-semibold text-[#111315] flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.99]"
           >
             <img
-              src="https://cdn.simpleicons.org/google"
+              src="/googleLogo.svg"
               alt=""
               aria-hidden="true"
               className="w-4 h-4 shrink-0"
